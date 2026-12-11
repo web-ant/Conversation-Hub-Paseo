@@ -12,11 +12,11 @@ export const pluginInfo = {
     },
     {
       "kind": "paragraph",
-      "text": "Создавайте папки и один уровень подпапок. В едином редакторе меняются название, значок, цвет, закрепление и связанные каталоги рабочих пространств. Доступны 1 858 значков Lucide с поиском по названиям и русским ключевым словам, а также эмодзи. Закреплённые папки и чаты получают дополнительные ссылки сверху и остаются на исходных местах. Открепление убирает ссылку, а удаление папки сохраняет её чаты."
+      "text": "Создавайте папки и подпапки любой глубины. В едином редакторе меняются название, значок, цвет, закрепление и связанные каталоги рабочих пространств. Доступны 1 858 значков Lucide с поиском по названиям и русским ключевым словам, а также эмодзи. Закреплённые папки и чаты получают дополнительные ссылки сверху и остаются на исходных местах. Открепление убирает ссылку, а удаление папки сохраняет её чаты."
     },
     {
       "kind": "paragraph",
-      "text": "Перетаскивайте чаты между папками и задавайте свой порядок. Папки можно переставлять и вкладывать друг в друга в пределах двух уровней. Проекты переставляются без вложения. На сенсорном экране удерживайте строку и перемещайте её; возле края список прокручивается. Чтобы добавить сразу несколько чатов, нажмите **+** у папки и выберите их из **Текущей структуры** или **Исходных расположений**, сгруппированных по серверам и рабочим областям."
+      "text": "Перетаскивайте чаты между папками и задавайте свой порядок. Папки можно переставлять и переносить вместе с подпапками. Проекты переставляются без вложения. На сенсорном экране удерживайте строку и перемещайте её; возле края список прокручивается. Чтобы добавить сразу несколько чатов, нажмите **+** у папки и выберите их из **Текущей структуры** или **Исходных расположений**, сгруппированных по серверам и рабочим областям."
     },
     {
       "kind": "paragraph",
@@ -108,7 +108,7 @@ export const pluginInfo = {
     },
     {
       "kind": "paragraph",
-      "text": "Требуется Paseo `>=0.17.3 <0.19.0` на сервере и клиентах. Выберите **Conversation Hub** в **Настройки → Боковая панель → Вид боковой панели** на каждом устройстве. Оформление доступно в настройках плагина. Дополнительные аккаунты и токены не нужны."
+      "text": "Требуется Paseo `>=0.17.3 <0.19.0 || >=0.21.1 <0.22.0` на сервере и клиентах. Выберите **Conversation Hub** в **Настройки → Боковая панель → Вид боковой панели** на каждом устройстве. Оформление доступно в настройках плагина. Дополнительные аккаунты и токены не нужны."
     },
     {
       "kind": "paragraph",
@@ -146,11 +146,11 @@ export const pluginInfo = {
     },
     {
       "kind": "paragraph",
-      "text": "Create folders and one level of subfolders. The folder editor combines the name, icon, color, pin, and linked workspace directories. Choose from 1,858 Lucide icons with search or use an emoji. Pinned folders and conversations appear as additional shortcuts at the top while remaining in their original locations. Unpinning removes the shortcut; deleting a folder keeps its chats."
+      "text": "Create folders and subfolders at any depth. The folder editor combines the name, icon, color, pin, and linked workspace directories. Choose from 1,858 Lucide icons with search or use an emoji. Pinned folders and conversations appear as additional shortcuts at the top while remaining in their original locations. Unpinning removes the shortcut; deleting a folder keeps its chats."
     },
     {
       "kind": "paragraph",
-      "text": "Drag conversations between folders or arrange them in a custom order. Folders can also be reordered or nested within the supported two levels. Project rows can be reordered without nesting. On touch screens, hold a row and move it; the list scrolls near its edges. To add several existing conversations, use a folder’s **+** and select them from **Current layout** or **Original sources**, grouped by server and workspace."
+      "text": "Drag conversations between folders or arrange them in a custom order. Reorder folders or move them with their subfolders into another folder. Project rows can be reordered without nesting. On touch screens, hold a row and move it; the list scrolls near its edges. To add several existing conversations, use a folder’s **+** and select them from **Current layout** or **Original sources**, grouped by server and workspace."
     },
     {
       "kind": "paragraph",
@@ -242,7 +242,7 @@ export const pluginInfo = {
     },
     {
       "kind": "paragraph",
-      "text": "Requires Paseo `>=0.17.3 <0.19.0` on the daemon and clients. Select **Conversation Hub** in **Settings → Sidebar → Sidebar view** on each device. Appearance settings are available under the plugin’s settings. No additional account or token is needed."
+      "text": "Requires Paseo `>=0.17.3 <0.19.0 || >=0.21.1 <0.22.0` on the daemon and clients. Select **Conversation Hub** in **Settings → Sidebar → Sidebar view** on each device. Appearance settings are available under the plugin’s settings. No additional account or token is needed."
     },
     {
       "kind": "paragraph",

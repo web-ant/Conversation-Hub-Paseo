@@ -14,7 +14,7 @@ import { ConversationDropTarget, type ConversationDestination } from './drag-and
 import { ConversationViewContext, useConversationView } from './conversation-view';
 import { conversationOrder, matchesConversation, defaultConversationOptions, type ConversationOptions } from '../shared/conversations';
 import { ContextMenu, type MenuAction, type MenuPoint } from './context-menu';
-import { memberRef, memberId, containsMember, type Group } from '../shared/model';
+import { memberRef, memberId, containsMember, groupAncestors, groupsByParent, groupMembers, type Group } from '../shared/model';
 import { pickIconImage } from './image-picker';
 import { TextInput } from '@getpaseo/plugin/client/ui';
 import { FeedbackPressable as Pressable, Glyph, Reveal, Disclosure, StatusMark, EntryReveal, ActionRow, BranchIcon, FolderArrival } from './visuals';
@@ -201,16 +201,16 @@ function FolderConversations({ group, hostId, row }: { group: Group; hostId: str
 }
 function FolderBranch({ group, groups, hostId, view, row, folderAction }: { folderAction?: FolderAction; group: Group; groups: Group[]; hostId: string; view: PluginSidebarViewProps; row(ref: AgentRef, groupId: string | null, folderHostId?: string, project?: {key:string;title:string}): ReactNode }) {
   const { options } = useConversationView();
-  const members = [...group.agentIds, ...groups.filter(child => child.parentId === group.id).flatMap(child => child.agentIds)];
+  const members = groupMembers(groupsByParent(groups), group);
   const agentStates = useAgents({ hosts: [...new Set(members.map(id => memberRef(hostId, id).hostId))], where: agent => (!options.members || options.members.some(member => member.hostId === agent.hostId && member.agentId === agent.id)) && containsMember(members, hostId, agent.hostId, agent.id) && !quietSubtask(agent, options.permissionCount?.(agent)), groupBy: agent => conversationState(agent, options.permissionCount?.(agent)) });
   const folderStatus = aggregateStates(agentStates.map(bucket => bucket.key));
   return <FolderArrival fresh={options.freshFolderId === group.id}><Branch stateKey={`folder:${hostId}:${group.id}`} folderGroup={group} state={folderStatus.state} hasUpdates={folderStatus.hasUpdates} destination={{ hostId, groupId: group.id }} title={group.name} icon={group.icon || "folder"} color={group.color} view={view} hoverAction action={<FolderAdd hostId={hostId} group={group} view={view} />} menuActions={folderAction ? [
     { id: 'rename', label: t('Rename…'), onSelect: () => folderAction(hostId, group, 'rename') },
-    ...(!group.parentId ? [{ id: 'child', label: t('New subfolder…'), onSelect: () => folderAction(hostId, group, 'child') }] : []),
+    { id: 'child', label: t('New subfolder…'), onSelect: () => folderAction(hostId, group, 'child') },
     { id: 'delete', label: t('Delete folder'), danger: true, onSelect: () => folderAction(hostId, group, 'delete') },
   ] : []}>
     {group.agentIds.length ? <FolderConversations group={group} hostId={hostId} row={row} /> : <View style={{ minHeight: view.layout.compact ? 36 : 28, justifyContent: 'center' }}><Text style={{ color: view.theme.colors.foregroundMuted, paddingVertical: 6, paddingLeft: 32, fontSize: 12, lineHeight: 16 }}>{t('Empty')}</Text></View>}
-    {groups.filter(child => child.parentId === group.id && matchesFolder(child, options.search)).map(child => <RootFolder key={child.id} group={child} groups={[]} hostId={hostId} view={view} row={row} folderAction={folderAction} />)}
+    {groups.filter(child => child.parentId === group.id && matchesFolder(child, options.search)).map(child => <RootFolder key={child.id} group={child} groups={groups} hostId={hostId} view={view} row={row} folderAction={folderAction} />)}
   </Branch></FolderArrival>;
 }
 // A placed project keeps the native project row, appearance, status and workspace members.
@@ -223,26 +223,29 @@ function PlacedProject({ group, groups, hostId, view, row, folderAction }: Param
   const explicitMembers = useAgents({ hosts: [...new Set(group.agentIds.map(id => memberRef(hostId, id).hostId))], where: agent => containsMember(group.agentIds, hostId, agent.hostId, agent.id) && matchesConversation(agent, {...options,search:'',filter:'all'}) });
   if (workspaces.length && !visibleWorkspaces.length && !explicitMembers.length) return null;
   const reference = visibleWorkspaces[0] ?? (explicitMembers.length ? workspaces[0] : undefined);
-  return reference ? <ProjectBranch reference={reference} workspaceKeys={new Set(visibleWorkspaces.map(workspace => workspace.key))} view={view} row={row} excluded={excluded}>{groups.filter(child => child.parentId === group.id).map(child => <RootFolder key={child.id} group={child} groups={[]} hostId={hostId} view={view} row={row} folderAction={folderAction} />)}</ProjectBranch> : <FolderBranch group={group} hostId={hostId} groups={[]} view={view} row={row} />;
+  return reference ? <ProjectBranch reference={reference} workspaceKeys={new Set(visibleWorkspaces.map(workspace => workspace.key))} view={view} row={row} excluded={excluded}>{groups.filter(child => child.parentId === group.id && matchesFolder(child, options.search)).map(child => <RootFolder key={child.id} group={child} groups={groups} hostId={hostId} view={view} row={row} folderAction={folderAction} />)}</ProjectBranch> : <FolderBranch group={group} hostId={hostId} groups={groups} view={view} row={row} folderAction={folderAction} />;
 }
 function RootFolder(props: Parameters<typeof FolderBranch>[0]) {
   const query = useConversationView().options.search;
   if (!matchesFolder(props.group, query)) return null;
   return props.group.projectKey ? <PlacedProject {...props} /> : <FolderBranch {...props} />;
 }
-export function ProjectFolder({ options, foldersForHost, chooseDestination, pickerTree, addConversations, revision, ...props }: Parameters<typeof FolderBranch>[0] & { pickerTree?: import('react').ContextType<typeof ConversationViewContext>['pickerTree']; addConversations?: import('react').ContextType<typeof ConversationViewContext>['addConversations']; revision?: string; options: ConversationOptions; chooseDestination?(destination: ConversationDestination): void; foldersForHost(hostId: string): Group[] }) {
+export function ProjectFolder({ options, foldersForHost, chooseDestination, pickerTree, addConversations, revision, indentation = 0, ...props }: Parameters<typeof FolderBranch>[0] & { pickerTree?: import('react').ContextType<typeof ConversationViewContext>['pickerTree']; addConversations?: import('react').ContextType<typeof ConversationViewContext>['addConversations']; revision?: string; options: ConversationOptions; chooseDestination?(destination: ConversationDestination): void; foldersForHost(hostId: string): Group[]; indentation?: number }) {
   if (!matchesFolder(props.group, options.search)) return null;
-  return <ConversationViewContext.Provider value={{ options, foldersForHost, chooseDestination, pickerTree, addConversations, revision, unfiledOrder: () => [] }}><View style={{ marginLeft: props.group.parentId ? 12 : 0 }}><PlacedProject {...props} /></View></ConversationViewContext.Provider>;
+  return <ConversationViewContext.Provider value={{ options, foldersForHost, chooseDestination, pickerTree, addConversations, revision, unfiledOrder: () => [] }}><View style={{ marginLeft: indentation }}><PlacedProject {...props} /></View></ConversationViewContext.Provider>;
 }
-export function AutomaticTree({ pickerTree, mode, hosts, view, row, createFolder, foldersForHost, folderAction, assignedConversations, conversationOptions = defaultConversationOptions, addConversations, revision, unfiledOrder = () => [] }: { pickerTree?: import('react').ContextType<typeof ConversationViewContext>['pickerTree']; addConversations?: import('react').ContextType<typeof ConversationViewContext>['addConversations']; revision?: string; assignedConversations?: Set<string>; conversationOptions?: ConversationOptions; unfiledOrder?(hostId: string): readonly string[]; folderAction?: FolderAction; createFolder(hostId: string): void; foldersForHost(hostId: string): Group[]; mode: 'server' | 'project' | 'server-project'; hosts: readonly { serverId: string; label: string; status?: string }[]; view: PluginSidebarViewProps; row(ref: AgentRef, groupId: string | null, folderHostId?: string, project?: {key:string;title:string}): ReactNode }) {
+export function AutomaticTree({ heading, pickerTree, mode, hosts, view, row, createFolder, foldersForHost, folderAction, assignedConversations, conversationOptions = defaultConversationOptions, addConversations, revision, unfiledOrder = () => [] }: { heading?: ReactNode; pickerTree?: import('react').ContextType<typeof ConversationViewContext>['pickerTree']; addConversations?: import('react').ContextType<typeof ConversationViewContext>['addConversations']; revision?: string; assignedConversations?: Set<string>; conversationOptions?: ConversationOptions; unfiledOrder?(hostId: string): readonly string[]; folderAction?: FolderAction; createFolder(hostId: string): void; foldersForHost(hostId: string): Group[]; mode: 'server' | 'project' | 'server-project'; hosts: readonly { serverId: string; label: string; status?: string }[]; view: PluginSidebarViewProps; row(ref: AgentRef, groupId: string | null, folderHostId?: string, project?: {key:string;title:string}): ReactNode }) {
   if (!hosts.length) return <Text style={{ color: view.theme.colors.foregroundMuted, padding: 8 }}>{t('No connected servers')}</Text>;
-  const visibleGroups = (hostId: string) => foldersForHost(hostId).filter(group => matchesFolder(group, conversationOptions.search));
-  const excluded = conversationOptions.search.trim() ? new Set(hosts.flatMap(host => visibleGroups(host.serverId).flatMap(group => group.agentIds.map(id => { const ref = memberRef(host.serverId, id); return `${ref.hostId}:${ref.agentId}`; })))) : assignedConversations ?? new Set(hosts.flatMap(host => visibleGroups(host.serverId).flatMap(group => group.agentIds.map(id => { const ref = memberRef(host.serverId, id); return `${ref.hostId}:${ref.agentId}`; }))));
-  const pinnedFolders = hosts.flatMap(host => favoriteFolderRoots(visibleGroups(host.serverId)).map(group => <FollowRowScope canonical={false} key={`pinned:${host.serverId}:${group.id}`}><RootFolder group={group} groups={visibleGroups(host.serverId)} hostId={host.serverId} view={view} row={row} folderAction={folderAction} /></FollowRowScope>));
-  const rootFolders = hosts.flatMap(host => visibleGroups(host.serverId).filter(group => ((group.topLevel || mode === 'project') && !group.parentId) || (!!group.parentId && !visibleGroups(host.serverId).some(parent => parent.id === group.parentId))).map(group => <RootFolder key={`${host.serverId}:${group.id}`} group={group.parentId && !visibleGroups(host.serverId).some(parent => parent.id === group.parentId) ? { ...group, parentId: undefined } : group} groups={visibleGroups(host.serverId)} hostId={host.serverId} view={view} row={row} folderAction={folderAction} />));
-  return <ConversationViewContext.Provider value={{ pickerTree, options: conversationOptions, unfiledOrder, foldersForHost, addConversations, revision }}>{pinnedFolders.length > 0 && <><Text style={{color:view.theme.colors.foregroundMuted,fontSize:11,padding:8}}>{t('Pinned folders')}</Text>{pinnedFolders}</>}{mode === 'project' ? <Projects hosts={hosts.map(h => h.serverId)} view={view} row={row} excluded={excluded} /> : hosts.map(host => {
-    const groups = visibleGroups(host.serverId);
-    const rootIds = new Set(groups.filter(group => group.topLevel).map(group => group.id));
-    return <HostBranch key={host.serverId} host={host} mode={mode} view={view} row={row} createFolder={createFolder} folderAction={folderAction} excluded={excluded} groups={groups.filter(group => !group.topLevel && !(group.parentId && rootIds.has(group.parentId)))} />;
-  })}{rootFolders}</ConversationViewContext.Provider>;
+  const hostFolders = hosts.map(host => {
+    const groups = foldersForHost(host.serverId).filter(group => matchesFolder(group, conversationOptions.search));
+    const byId = new Map(groups.map(group => [group.id, group]));
+    const standalone = (group: Group) => group.parentId ? !byId.has(group.parentId) : group.topLevel || mode === 'project';
+    const roots = groups.filter(standalone);
+    const hostGroups = groups.filter(group => !standalone(group) && !groupAncestors(byId, group.parentId).some(standalone));
+    return { host, groups, roots, hostGroups };
+  });
+  const excluded = !conversationOptions.search.trim() && assignedConversations ? assignedConversations : new Set(hostFolders.flatMap(({ host, groups }) => groups.flatMap(group => group.agentIds.map(id => { const ref = memberRef(host.serverId, id); return `${ref.hostId}:${ref.agentId}`; }))));
+  const pinnedFolders = hostFolders.flatMap(({ host, groups }) => favoriteFolderRoots(groups).map(group => <FollowRowScope canonical={false} key={`pinned:${host.serverId}:${group.id}`}><RootFolder group={group} groups={groups} hostId={host.serverId} view={view} row={row} folderAction={folderAction} /></FollowRowScope>));
+  const rootFolders = hostFolders.flatMap(({ host, groups, roots }) => roots.map(group => <RootFolder key={`${host.serverId}:${group.id}`} group={group} groups={groups} hostId={host.serverId} view={view} row={row} folderAction={folderAction} />));
+  return <ConversationViewContext.Provider value={{ pickerTree, options: conversationOptions, unfiledOrder, foldersForHost, addConversations, revision }}>{pinnedFolders.length > 0 && <><Text style={{color:view.theme.colors.foregroundMuted,fontSize:11,padding:8}}>{t('Pinned folders')}</Text>{pinnedFolders}</>}{heading}{mode === 'project' ? <Projects hosts={hosts.map(h => h.serverId)} view={view} row={row} excluded={excluded} /> : hostFolders.map(({ host, hostGroups }) => <HostBranch key={host.serverId} host={host} mode={mode} view={view} row={row} createFolder={createFolder} folderAction={folderAction} excluded={excluded} groups={hostGroups} />)}{rootFolders}</ConversationViewContext.Provider>;
 }

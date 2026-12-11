@@ -258,7 +258,7 @@ export const ru: Record<string, string> = {
   "Could not save tabs. Check the host connection.": "Не удалось сохранить вкладки. Проверьте подключение к хосту.",
   "Changes were not saved. Please try again.": "Изменения не сохранились. Повторите действие.",
   "Could not save settings. Check the host connection and try again.": "Не удалось сохранить настройки. Проверьте подключение к хосту и повторите действие.",
-  "Folders support two levels. Move a folder without children into a top-level folder.": "Поддерживаются два уровня папок. Перенесите папку без подпапок в папку верхнего уровня.",
+  "Choose a valid destination outside the folder and its subfolders.": "Выберите место для переноса вне этой папки и её подпапок.",
   "Could not move folder. Refresh and try again.": "Не удалось переместить папку. Обновите и повторите действие.",
   "Could not move folder. Check the server connection and try again.": "Не удалось переместить папку. Проверьте подключение к серверу и повторите действие.",
   "This folder is no longer available.": "Эта папка больше недоступна.",

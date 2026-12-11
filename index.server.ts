@@ -1,4 +1,5 @@
 import { deleteConversation, renameConversation } from './shared/conversation-actions';
+import { randomUUID } from 'node:crypto';
 import { deleteConfirmedConversation, renameSourceConversation } from './server/conversation-actions';
 import type { PluginServerContext } from '@getpaseo/plugin/server';
 import { organization, hostOrganizations, displayPreferences, projectAppearance, sidebarTabs, pinnedConversations,workspaceRouting } from './shared/settings';
@@ -14,10 +15,11 @@ export default function contribute(server: PluginServerContext) {
   server.registerSettings(displayPreferences);
   server.registerSettings(hostOrganizations);
   server.registerSettings(pinnedConversations);
-  const router=new WorkspaceRouter(server.registerSettings(workspaceRouting));
+  const instance = randomUUID();
+  const router = new WorkspaceRouter(server.registerSettings(workspaceRouting), instance);
   server.addHook('workspace.create.after',({workspace},{paseo})=>router.enqueue(()=>router.workspace(workspace,paseo)));
   server.addHook('agent.create.after',({agent},{paseo})=>router.enqueue(()=>router.agent(agent,paseo)));
-  server.handle(hostContext, async (_, { paseo }) => ({ hostId: (await paseo.hosts.list()).self.serverId }));
+  server.handle(hostContext, async (_, { paseo }) => ({ hostId: (await paseo.hosts.list()).self.serverId, instance }));
   server.handle(transcriptSearch, () => ({ enabled: pluginEnabled('transcript-search') }));
   return () => router.close();
 }

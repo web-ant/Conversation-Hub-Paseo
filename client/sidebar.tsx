@@ -2,7 +2,7 @@ import {FollowActiveChat,FollowChatProvider,FollowChatScrollView,FollowRowScope,
 import { TooltipButton } from './tooltip-button';
 import { FolderEditor } from './folder-editor';
 import { FolderActions, FolderControlsContext } from './folder-actions';
-import { applyFolderPatch, folderEntries, type FolderPatch } from '../shared/folder-view';
+import { applyFolderPatch, folderEntries, matchesFolder, type FolderPatch } from '../shared/folder-view';
 import { orderFolders } from '../shared/folder-order';
 import { SidebarDensityProvider, useSidebarMetrics, ViewActionsContext } from './density';
 import { appearance } from '../shared/appearance';
@@ -29,7 +29,7 @@ import { organization, hostOrganizations, displayPreferences, pinnedConversation
 import { PinsContext, pinKey, type Pins } from './pins';
 import { hostContext, transcriptSearch } from '../shared/host-context';
 import { AutomaticTree, ProjectFolder } from './automatic-tree';
-import { removeGroup, relocateGroup, memberId, memberRef, containsMember, applyAssignments, withProjectMembers } from '../shared/model';
+import { removeGroup, relocateGroup, memberId, memberRef, containsMember, applyAssignments, withProjectMembers, groupAncestors, groupsByParent, groupMembers, type Group } from '../shared/model';
 import { t, useAppLanguage } from './i18n';
 import { ViewStateProvider, useBranchOpen, useViewState } from './view-state';
 import type { ReactNode } from 'react';
@@ -186,6 +186,11 @@ export function FolderSidebar(view: PluginSidebarViewProps & {tabScope?: Sidebar
   const presentationHostState = (hostId: string) => { const raw = hostState(hostId); return raw ? withProjectMembers(raw, hostId, projects.map(project => ({ key: project.key, workspaceKeys: project.items.map(workspace => workspace.key) })), nativeAgents.flatMap(bucket => bucket.items.map(ref => ({ ...ref, workspace: { key: bucket.key } }))), assignments) : null; };
   const state = hostState(targetHost!) ?? settings.values;
   const displayedState = presentationHostState(targetHost!) ?? state;
+  const displayedChildren = groupsByParent(displayedState.groups);
+  function revealFolderPath(hostId: string, groups: readonly Group[], id: string) {
+    const path = groupAncestors(new Map(groups.map(group => [group.id, group])), id);
+    viewApi?.reveal(path.map(group => group.projectKey ? `project:${group.projectKey}` : `folder:${hostId}:${group.id}`));
+  }
   const foldersForHost = (hostId: string) => {
     const groups = presentationHostState(hostId)?.groups ?? [];
     const activity = new Map(groups.flatMap(group => group.agentIds.map(id => {
@@ -205,12 +210,12 @@ export function FolderSidebar(view: PluginSidebarViewProps & {tabScope?: Sidebar
     const additions = unplaced([source.project, destination.project]).filter(group => !shown.some(item => item.projectKey === group.projectKey));
     const prepared = { ...current, groups: [...shown, ...current.groups, ...additions] };
     const next = relocateGroup(prepared, source.groupId, destination);
-    if (next === prepared) { setFolderError(t('Folders support two levels. Move a folder without children into a top-level folder.')); return false; }
+    if (next === prepared) { setFolderError(t('Choose a valid destination outside the folder and its subfolders.')); return false; }
     pending.current = true; setFolderError(null);
     try {
       const ok = source.hostId === ownerHost ? await settings.save(next, settings.revision) : extraSettings.status === 'ready' ? await extraSettings.save({ hosts: { ...extraSettings.values.hosts, [source.hostId]: next } }, extraSettings.revision) : false;
       if (!ok) setFolderError(t('Could not move folder. Refresh and try again.'));
-      if (ok && destination.parentId) expand(destination.parentId!);
+      if (ok && destination.parentId) revealFolderPath(source.hostId, next.groups, destination.parentId);
       if (ok && options.folderSortBy !== 'manual' && !await option({ folderSortBy: 'manual' })) setFolderError(t('Folder moved, but custom folder order could not be enabled.'));
       return ok;
     } catch { setFolderError(t('Could not move folder. Check the server connection and try again.')); return false; }
@@ -282,13 +287,13 @@ export function FolderSidebar(view: PluginSidebarViewProps & {tabScope?: Sidebar
     const current=rawHostState(hostId);
     const now=hostId===ownerHost&&settings.status==='ready'?settings.revision:extraSettings.status==='ready'?extraSettings.revision:'';
     if(!current||pending.current)return false;
-    if(group.parentId&&!current.groups.some(parent=>parent.id===group.parentId&&!parent.parentId))throw new Error('This folder is no longer available.');
+    if(group.parentId&&!current.groups.some(parent=>parent.id===group.parentId))throw new Error('This folder is no longer available.');
     if(!patch.name?.trim())return false;
     pending.current=true;
     try {
       const next={...current,groups:[...current.groups,applyFolderPatch(group,{...patch,name:patch.name.trim()})]};
       const saved=hostId===ownerHost&&settings.status==='ready'?await settings.save(next,now):extraSettings.status==='ready'?await extraSettings.save({hosts:{...extraSettings.values.hosts,[hostId]:next}},now):false;
-      if(saved){setFreshFolderId(group.id);if(group.parentId)viewApi?.setOpen(`folder:${hostId}:${group.parentId}`,true);viewApi?.setOpen(`folder:${hostId}:${group.id}`,true);}
+      if(saved){setFreshFolderId(group.id);revealFolderPath(hostId,next.groups,group.id);}
       return saved;
     } finally {pending.current=false;}
   }
@@ -376,8 +381,9 @@ export function FolderSidebar(view: PluginSidebarViewProps & {tabScope?: Sidebar
     ] }] : []),
     ...(options.grouping === 'manual' ? [{ id: 'organize', label: t('Organize conversations…'), separatorBefore: true, onSelect: () => { setSelected(''); setShowOptions(false); } }] : []),
   ];
-  const manualEntries = folderEntries(foldersForHost(targetHost!), id => search.trim() ? true : isExpanded(id), true, search);
-  const searchedFolders = manualEntries.map(entry => entry.group).filter(group => group.id !== 'ungrouped');
+  const manualFolders = foldersForHost(targetHost!);
+  const manualEntries = folderEntries(manualFolders, id => search.trim() ? true : isExpanded(id), true, search);
+  const searchedFolders = search.trim() ? manualFolders.filter(group => matchesFolder(group, search)) : [];
   const unfiledAgents = visible.filter(agent => search.trim() ? !searchedFolders.some(group => containsMember(group.agentIds, targetHost!, agent.hostId, agent.id)) : !assigned.has(`${agent.hostId}:${agent.id}`));
   manualEntries.push({group:{id:'ungrouped',name:t('Unfiled'),agentIds:unfiledAgents.map(a => a.id)},depth:0,pinnedSection:false,renderKey:'regular:ungrouped'});
   const hasPinnedFolders = manualEntries.some(entry => entry.pinnedSection);
@@ -415,21 +421,20 @@ export function FolderSidebar(view: PluginSidebarViewProps & {tabScope?: Sidebar
     {tabScope && !tabScope.tab.members.length && <View style={{padding:8,gap:4}}><Text style={{color:c.foregroundMuted,fontSize:12}}>{t('Add existing conversations to this tab.')}</Text><Pressable theme={view.theme} accessibilityRole="button" accessibilityLabel={t('Choose conversations…')} onPress={tabScope.openMembers} style={{minHeight:view.layout.compact?44:32,justifyContent:'center'}}><Text style={{color:c.accent,fontSize:13}}>{t('Choose conversations…')}</Text></Pressable></View>}
     {folderError && <Text accessibilityRole="alert" style={{ marginHorizontal: 8, marginBottom: 6, color: c.statusDanger, fontSize: 11, lineHeight: 16 }}>{folderError}</Text>}
     {selected && <Text style={{ color: c.foregroundMuted, fontSize: 12, padding: 8 }}>{t('Choose a folder for the selected conversation')}</Text>}
-    {!search.trim() && <PinnedSection view={view} options={conversationOptions} items={pinnedItems} dense={short} row={reference => <ConversationRow shortcut key={`pinned:${reference.key}`} loadingColor={options.loadingColor} loadingEffect={options.loadingEffect} reference={reference} view={view} moving={false} select={() => {}} detailed={detailed} serverLabel={multiHost ? hosts.find(host => host.serverId === reference.hostId)?.label : undefined} />} />}
-    {!search.trim() && options.showRecent !== false && <RecentSection view={view} options={conversationOptions} pinned={storedPinKeys} hosts={pickedHost ? [pickedHost] : undefined} limit={options.recentLimit ?? 10} dense={short} row={reference => <ConversationRow shortcut key={`recent:${reference.key}`} loadingColor={options.loadingColor} loadingEffect={options.loadingEffect} reference={reference} view={view} moving={false} select={() => {}} detailed={detailed} serverLabel={multiHost ? hosts.find(host => host.serverId === reference.hostId)?.label : undefined} />} />}
     {!search.trim() && <ActiveSection view={view} options={conversationOptions} dense={short} row={reference => <ConversationRow shortcut key={`active:${reference.key}`} loadingColor={options.loadingColor} loadingEffect={options.loadingEffect} reference={reference} view={view} moving={false} select={() => {}} detailed={detailed} serverLabel={multiHost ? hosts.find(host => host.serverId === reference.hostId)?.label : undefined} />} />}
-    <SectionLabel view={view} dense={short} label={({ manual: hasPinnedFolders ? t('Pinned folders') : t('Folders'), project: t('Projects'), server: t('Servers'), 'server-project': t('Servers') })[options.grouping]} />
+    {!search.trim() && options.showRecent !== false && <RecentSection view={view} options={conversationOptions} pinned={storedPinKeys} hosts={pickedHost ? [pickedHost] : undefined} limit={options.recentLimit ?? 10} dense={short} row={reference => <ConversationRow shortcut key={`recent:${reference.key}`} loadingColor={options.loadingColor} loadingEffect={options.loadingEffect} reference={reference} view={view} moving={false} select={() => {}} detailed={detailed} serverLabel={multiHost ? hosts.find(host => host.serverId === reference.hostId)?.label : undefined} />} />}
+    {!search.trim() && <PinnedSection view={view} options={conversationOptions} items={pinnedItems} dense={short} row={reference => <ConversationRow shortcut key={`pinned:${reference.key}`} loadingColor={options.loadingColor} loadingEffect={options.loadingEffect} reference={reference} view={view} moving={false} select={() => {}} detailed={detailed} serverLabel={multiHost ? hosts.find(host => host.serverId === reference.hostId)?.label : undefined} />} />}
+    {options.grouping === 'manual' && <SectionLabel view={view} dense={short} label={hasPinnedFolders ? t('Pinned folders') : t('Folders')} />}
     <Transition identity={`${options.grouping}:${targetHost}:${options.showTabs}`}>
-    {options.grouping !== 'manual' && <AutomaticTree pickerTree={pickerTree} addConversations={addConversations} revision={settings.revision} assignedConversations={assigned} conversationOptions={conversationOptions} unfiledOrder={hostId => hostState(hostId)?.ungroupedOrder ?? []} folderAction={folderAction} createFolder={hostId=>openFolderDialog(hostId)} foldersForHost={foldersForHost} mode={options.grouping} hosts={pickedHost ? hosts.filter(host => host.serverId === pickedHost) : hosts} view={view} row={conversationRow} />}
+    {options.grouping !== 'manual' && <AutomaticTree heading={<SectionLabel view={view} dense={short} label={options.grouping === 'project' ? t('Projects') : t('Servers')} />} pickerTree={pickerTree} addConversations={addConversations} revision={settings.revision} assignedConversations={assigned} conversationOptions={conversationOptions} unfiledOrder={hostId => hostState(hostId)?.ungroupedOrder ?? []} folderAction={folderAction} createFolder={hostId=>openFolderDialog(hostId)} foldersForHost={foldersForHost} mode={options.grouping} hosts={pickedHost ? hosts.filter(host => host.serverId === pickedHost) : hosts} view={view} row={conversationRow} />}
     {options.grouping === 'manual' && manualEntries.map(({group,depth,pinnedSection,renderKey}, entryIndex) => {
       const sectionHeading = hasPinnedFolders && !pinnedSection && (entryIndex === 0 || manualEntries[entryIndex - 1].pinnedSection) ? <SectionLabel view={view} dense={short} label={t('Folders')} /> : null;
-      if ('projectKey' in group && group.projectKey) return <Fragment key={renderKey}>{sectionHeading}<FollowRowScope canonical={!pinnedSection}><ProjectFolder group={group} groups={foldersForHost(targetHost!)} hostId={targetHost!} view={view} row={conversationRow} folderAction={folderAction} pickerTree={pickerTree} addConversations={addConversations} revision={settings.revision} options={conversationOptions} chooseDestination={selected ? destination => { const source = memberRef(targetHost!, selected); void dropConversation({hostId:source.hostId,agentId:source.agentId}, destination).then(ok => { if(ok) setSelected(null); }); } : undefined} foldersForHost={foldersForHost} /></FollowRowScope></Fragment>;
-      const displayGroup = displayedState.groups.find(candidate => candidate.id === group.id) ?? group;
+      if (group.projectKey) return <Fragment key={renderKey}>{sectionHeading}<FollowRowScope canonical={!pinnedSection}><ProjectFolder group={group} groups={manualFolders} indentation={depth * metrics.indentation} hostId={targetHost!} view={view} row={conversationRow} folderAction={folderAction} pickerTree={pickerTree} addConversations={addConversations} revision={settings.revision} options={conversationOptions} chooseDestination={selected ? destination => { const source = memberRef(targetHost!, selected); void dropConversation({hostId:source.hostId,agentId:source.agentId}, destination).then(ok => { if(ok) setSelected(null); }); } : undefined} foldersForHost={foldersForHost} /></FollowRowScope></Fragment>;
       const sourceIds = group.id === 'ungrouped' ? [...new Set([...state.ungroupedOrder, ...group.agentIds])] : group.agentIds;
       const memberAgents = filteredAgents.filter(agent => containsMember(group.agentIds, targetHost!, agent.hostId, agent.id));
       const rows = conversationOptions.sortBy === 'manual' ? sourceIds.flatMap(id => { const member = memberRef(targetHost!, id); return memberAgents.filter(agent => agent.id === member.agentId && agent.hostId === member.hostId); }) : memberAgents;
       const open = isExpanded(group.id);
-      const members = [...displayGroup.agentIds, ...displayedState.groups.filter(child => child.parentId === group.id).flatMap(child => child.agentIds)];
+      const members = groupMembers(displayedChildren, group);
       const folderStatus = aggregateStates(stateGroups.filter(bucket => bucket.items.some(agent => containsMember(members, targetHost!, agent.hostId, agent.id))).map(bucket => bucket.key));
       return <Fragment key={renderKey}>{sectionHeading}<FollowRowScope canonical={!pinnedSection}><FolderArrival fresh={group.id === freshFolderId}><View style={{ minWidth: 0, marginLeft: depth * metrics.indentation, marginTop: depth ? 0 : metrics.groupGap }}>
         <FolderDropTarget hostId={targetHost!} group={group.id === 'ungrouped' ? undefined : group} root={group.id === 'ungrouped'} view={view} activate={() => expand(group.id)}><DragFolderRow disabled={group.id === 'ungrouped'} source={{hostId:targetHost!,groupId:group.id}}><ConversationDropTarget destination={{ hostId: targetHost!, groupId: group.id === 'ungrouped' ? null : group.id }} view={view} activate={() => expand(group.id)}><View {...(view.layout.platform === 'web' && group.id !== 'ungrouped' ? { onContextMenu: (event: {preventDefault():void;stopPropagation():void;clientX:number;clientY:number}) => { event.preventDefault(); event.stopPropagation(); setFolderMenu({key:renderKey,anchor:{x:event.clientX,y:event.clientY}}); } } : {})} style={{ ...feedback, flexDirection: 'row', alignItems: 'center', borderRadius: 6 }}>

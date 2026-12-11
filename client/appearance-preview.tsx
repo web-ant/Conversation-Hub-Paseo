@@ -76,20 +76,20 @@ export function AppearancePreview({ values, theme, compact = false, display = di
   function section(id: string, label: string, rows: DemoChat[], icon: string) {
     return <View key={id}>{heading(id, label, rows.length, icon)}{!folded[id] && rows.map(chat => row(chat, `${id}-${chat.id}`))}</View>;
   }
-  function folder(group: Group, alias = false) {
+  function folder(group: Group, alias = false, depth = 0) {
     const id = alias ? `pinned-${group.id}` : group.id;
     const rows = sorted.filter(chat => chat.folder === group.id);
     return <View key={id}>
-      {heading(id, group.name, rows.length, group.icon || 'folder', group.parentId && !alias ? 1 : 0, !!group.pinned, group.id === 'personal' ? 'permission' : undefined)}
+      {heading(id, group.name, rows.length, group.icon || 'folder', depth, !!group.pinned, group.id === 'personal' ? 'permission' : undefined)}
       {!folded[id] && <>
         {group.workspacePaths && routing.enabled && <Text style={{ ...muted, paddingLeft: look.inset + look.indentation + 22 }}>/projects/**</Text>}
-        {(showAll[id] ? rows : rows.slice(0, 3)).map(chat => row(chat, `${id}-${chat.id}`, group.parentId && !alias ? 2 : 1))}
+        {(showAll[id] ? rows : rows.slice(0, 3)).map(chat => row(chat, `${id}-${chat.id}`, depth + 1))}
         {group.id === 'work' && <>
           <Pressable accessibilityRole="button" accessibilityLabel={t('{0} subtasks', 2)} aria-expanded={subtasks} onPress={() => setSubtasks(!subtasks)} style={{ minHeight: look.row, paddingLeft: look.indentation * 2 + 24, flexDirection: 'row', alignItems: 'center', gap: look.gap }}><Glyph name="subtask" color={c.statusWarning} /><Text style={muted}>{t('{0} subtasks', 2)}</Text></Pressable>
           {subtasks && <>{row({ ...chats[1], title: t('Check accessibility') }, `${id}-subtask`, 2)}{row({ ...chats[2], title: t('Write documentation') }, `${id}-subtask-2`, 2)}</>}
         </>}
         {rows.length > 3 && <Pressable accessibilityRole="button" onPress={() => setShowAll(previous => ({ ...previous, [id]: !previous[id] }))} style={{ minHeight: look.row, justifyContent: 'center', paddingLeft: look.indentation + 24 }}><Text style={muted}>{showAll[id] ? t('Show less') : t('Show {0} more', rows.length - 3)}</Text></Pressable>}
-        {!alias && ordered.filter(child => child.parentId === group.id).map(child => folder(child))}
+        {ordered.filter(child => child.parentId === group.id).map(child => folder(child, alias, depth + 1))}
       </>}
     </View>;
   }
@@ -117,9 +117,9 @@ export function AppearancePreview({ values, theme, compact = false, display = di
       </View>
       <ScrollView nestedScrollEnabled style={{ maxHeight: compact ? 480 : 540 }} contentContainerStyle={{ paddingBottom: 8 }}>
         {!query.trim() && <>
-          {values.showPinned && section('pins', t('Pinned'), pins, 'star')}
-          {display.showRecent && section('recent', t('Recent'), recent, 'clock')}
           {section('progress', t('In progress'), progress, 'conversations')}
+          {display.showRecent && section('recent', t('Recent'), recent, 'clock')}
+          {values.showPinned && section('pins', t('Pinned'), pins, 'star')}
         </>}
         {display.grouping === 'manual' && <>{heading('pinned-folders', t('Pinned folders'), 1, 'star')}{!folded['pinned-folders'] && folder(groups[0], true)}</>}
         {display.grouping === 'manual' ? ordered.filter(group => !group.parentId).map(group => folder(group)) : automaticGroups()}
