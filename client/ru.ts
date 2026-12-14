@@ -370,7 +370,7 @@ export const ru: Record<string, string> = {
   "Could not create folder. Please try again.": "Не удалось создать папку. Повторите попытку.",
   "Navigation": "Навигация",
   "Reveal the open conversation": "Показывать открытый чат в сайдбаре",
-  "Expand its folder and scroll to the conversation without moving keyboard focus.": "Раскрывать папку и прокручивать список к чату, сохраняя фокус в поле сообщения.",
+  "Expand the folder and scroll to the conversation unless it appears in Recent or Pinned.": "Раскрывать папку и прокручивать список к чату, если его нет в «Недавних» или «Закреплённых».",
   "Sort folders by": "Сортировка папок",
   "Folder sort direction": "Направление сортировки папок",
   "Recent conversations": "Недавние чаты",

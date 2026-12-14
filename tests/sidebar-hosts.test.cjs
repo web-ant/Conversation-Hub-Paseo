@@ -18,7 +18,7 @@ function harness(snapshots = []) {
   const code = ts.transpileModule(fs.readFileSync(require.resolve('../client/sidebar.tsx'), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   imports['./pending-permissions'] = { usePermissionCount: () => () => 0 };
   const mod = { exports: {} }; new Function('require', 'exports', 'setInterval', code)(name => { assert.ok(name in imports, name); return imports[name]; }, mod.exports, () => 0);
-  function render() { cursor = 0; tree = mod.exports.FolderSidebar({ theme: { colors: {} }, layout: { compact: false, platform:'web' }, active: { agent: null, workspace: null }, navigation: {} }); }
+  function render(agent = null) { cursor = 0; tree = mod.exports.FolderSidebar({ theme: { colors: {} }, layout: { compact: false, platform:'web' }, active: { agent, workspace: null }, navigation: {} }); }
   function walk(node, out = []) { if (Array.isArray(node)) node.forEach(n => walk(n, out)); else if (node && typeof node === 'object') { out.push(node); walk(node.props.children, out); if (node.type === 'DropdownMenu') walk(node.props.header, out); } return out; }
   function find(label) { return walk(tree).find(n => n.props.accessibilityLabel === label); }
   function press(label) { assert.ok(find(label), label); find(label).props.onPress(); render(); }
@@ -248,7 +248,7 @@ test('a pinned conversation has both a pinned shortcut and its original folder r
  const item={id:'chat',hostId:'local',key:'local:chat',title:'Example',status:'idle',background:false,workspace:{key:'w-local'},createdAt:'2026-11-01',lastActivityAt:'2026-11-01',requiresAttention:false,attentionReason:null};
  const h=harness([item]);await new Promise(r=>setImmediate(r));h.owner.values.groups[0].agentIds=['chat'];h.pins.values.items=[{hostId:'local',agentId:'chat'}];h.render();h.press('Folder 原有分组');
  const regular=h.nodes().filter(n=>n.type==='DragConversationRow'&&n.props.source.agentId==='chat');assert.equal(regular.length,1);
- const pinned=h.nodes().find(n=>typeof n.type==='function'&&n.type.name==='PinnedSection');assert.deepEqual(pinned.props.items,[{hostId:'local',agentId:'chat'}]);
+ const pinned=h.nodes().find(n=>n.props.section==='pinned');assert.deepEqual(pinned.props.items.map(ref=>ref.key),['local:chat']);
  assert.equal(pinned.props.row({hostId:'local',id:'chat',key:'local:chat'}).props.reference.id,'chat');assert.deepEqual(h.owner.values.groups[0].agentIds,['chat']);
 });
 
@@ -260,21 +260,22 @@ test('a pinned conversation has both a pinned shortcut and its original folder r
  });
 
 test('In-progress, recent, pinned chats and folders appear in order, with separate recent preferences',async()=>{
- const h=harness([localChat()]);await new Promise(r=>setImmediate(r));h.render();
- const sections=()=>h.nodes().filter(n=>typeof n.type==='function'&&['PinnedSection','RecentSection','ActiveSection'].includes(n.type.name));
+ const h=harness(Array.from({length:6},(_,i)=>({...localChat(),id:String(i)})));await new Promise(r=>setImmediate(r));h.render();
+ const recent=()=>h.nodes().find(n=>n.props.section==='recent');
  h.owner.values.groups[0].pinned=true;h.render();
  const order=h.nodes().flatMap(n=>{
   const name=n.type?.name;
-  if(['ActiveSection','RecentSection','PinnedSection'].includes(name))return [name];
+  if(name==='ActiveSection')return [name];
+  if(name==='ShortcutSection')return [n.props.section];
   if(name==='SectionLabel')return [n.props.label];
   if(n.props.accessibilityLabel==='Folder 原有分组')return ['folder'];
   return [];
  });
- assert.deepEqual(order,['ActiveSection','RecentSection','PinnedSection','Pinned folders','folder','Folders','folder']);
+ assert.deepEqual(order,['ActiveSection','recent','pinned','Pinned folders','folder','Folders','folder']);
  const menu=()=>h.nodes().find(n=>n.type==='DropdownMenu').props.items;
  menu().find(i=>i.id==='recent').items.find(i=>i.id==='5').onSelect();await new Promise(r=>setImmediate(r));h.render();
- assert.equal(h.prefs.values.recentLimit,5);assert.equal(sections().find(n=>n.type.name==='RecentSection').props.limit,5);
- menu().find(i=>i.id==='recent').items.find(i=>i.id==='visible').onSelect();await new Promise(r=>setImmediate(r));h.render();assert.ok(!sections().some(n=>n.type.name==='RecentSection'));
+ assert.equal(h.prefs.values.recentLimit,5);assert.equal(recent().props.items.length,5);
+ menu().find(i=>i.id==='recent').items.find(i=>i.id==='visible').onSelect();await new Promise(r=>setImmediate(r));h.render();assert.ok(!recent());
 });
 test('folder sorting works in both manual and automatic views and preserves the saved organization',async()=>{
  const h=harness([localChat()]);await new Promise(r=>setImmediate(r));h.owner.values.groups=[{id:'b',name:'B',agentIds:[]},{id:'a',name:'A',agentIds:['chat']}];h.prefs.values.sortBy='created';h.render();
@@ -284,4 +285,26 @@ test('folder sorting works in both manual and automatic views and preserves the 
  assert.equal(h.prefs.values.sortBy,'created');assert.deepEqual(h.owner.values.groups.map(g=>g.id),['b','a']);
  h.prefs.values.grouping='server';h.render();assert.deepEqual(h.nodes().find(n=>n.type==='AutomaticTree').props.foldersForHost('local').map(g=>g.id),['a','b']);
  h.prefs.values.grouping='manual';h.render();sort().items.find(i=>i.id==='manual').onSelect();await new Promise(r=>setImmediate(r));h.render();assert.deepEqual(h.nodes().filter(n=>/^Folder [AB]$/.test(n.props.accessibilityLabel??'')).map(n=>n.props.accessibilityLabel),['Folder B','Folder A']);
+});
+
+test('folder navigation uses actual recent and pinned rows, respecting limit, host and search', async () => {
+  const h = harness(['first', 'second', 'pinned'].map(id => ({ ...localChat(), id })));
+  await new Promise(resolve => setImmediate(resolve));
+  h.prefs.values.recentLimit = 1;
+  h.pins.values.items = [{hostId:'local', agentId:'pinned'}];
+  const follow = key => {
+    h.render({key});
+    return h.nodes().find(node => node.type === 'FollowActiveChat').props;
+  };
+  assert.equal(follow('local:first').hasShortcut, true);
+  assert.equal(follow('local:second').hasShortcut, false);
+  assert.equal(follow('remote:first').hasShortcut, false);
+  assert.equal(follow('local:pinned').hasShortcut, true);
+  h.prefs.values.showRecent = false;
+  assert.equal(follow('local:first').hasShortcut, false);
+  assert.equal(follow('local:pinned').hasShortcut, true);
+  h.find('Search conversations…').props.onChangeText('Review');
+  assert.equal(follow('local:pinned').hasShortcut, false);
+  h.pins.status = 'loading';
+  assert.equal(follow('local:pinned').enabled, false);
 });

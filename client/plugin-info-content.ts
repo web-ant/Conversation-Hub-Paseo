@@ -60,7 +60,7 @@ export const pluginInfo = {
     },
     {
       "kind": "paragraph",
-      "text": "Настройка **Показывать открытый чат в сайдбаре** раскрывает его исходную папку и прокручивает список к строке, сохраняя курсор в поле сообщения. Если чата нет в выбранной пользовательской вкладке, открывается **Все**. Поиск и фильтры сохраняются, поэтому скрытый ими чат может оставаться невидимым. Ручное сворачивание после перехода действует до следующей смены чата."
+      "text": "Настройка **Показывать открытый чат в сайдбаре** раскрывает его исходную папку и прокручивает список к строке, сохраняя курсор в поле сообщения. Для чатов из «Недавних» и «Закреплённых» папка и позиция прокрутки остаются без изменений. Если чата нет в выбранной пользовательской вкладке, открывается **Все**. Поиск и фильтры сохраняются, поэтому скрытый ими чат может оставаться невидимым. Ручное сворачивание после перехода действует до следующей смены чата."
     },
     {
       "kind": "paragraph",
@@ -194,7 +194,7 @@ export const pluginInfo = {
     },
     {
       "kind": "paragraph",
-      "text": "**Reveal the open conversation** expands its original folder and scrolls to its row while keeping keyboard focus in the composer. When the conversation is outside the selected custom tab, navigation returns to **All**. Search and filters are preserved, so a filtered-out conversation may remain hidden. Manual folding after navigation is respected until another chat is opened."
+      "text": "**Reveal the open conversation** expands its original folder and scrolls to its row while keeping keyboard focus in the composer. Conversations in **Recent** or **Pinned** leave folders and scroll position unchanged. When the conversation is outside the selected custom tab, navigation returns to **All**. Search and filters are preserved, so a filtered-out conversation may remain hidden. Manual folding after navigation is respected until another chat is opened."
     },
     {
       "kind": "paragraph",

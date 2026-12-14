@@ -28,7 +28,7 @@ In project grouping, recent conversations load in batches with **Show more**, an
 
 Search conversation titles and narrow results by status, host, project, or labels. When the host has the Transcript Search plugin, the search box offers a handoff using the same query for full-history search; this plugin itself searches titles.
 
-**Reveal the open conversation** expands its original folder and scrolls to its row while keeping keyboard focus in the composer. When the conversation is outside the selected custom tab, navigation returns to **All**. Search and filters are preserved, so a filtered-out conversation may remain hidden. Manual folding after navigation is respected until another chat is opened.
+**Reveal the open conversation** expands its original folder and scrolls to its row while keeping keyboard focus in the composer. Conversations in **Recent** or **Pinned** leave folders and scroll position unchanged. When the conversation is outside the selected custom tab, navigation returns to **All**. Search and filters are preserved, so a filtered-out conversation may remain hidden. Manual folding after navigation is respected until another chat is opened.
 
 Use right-click, the row’s **…** menu, or a touch hold without moving for available actions: rename a conversation or workspace, pin or unpin, edit workspace labels, copy the path or branch, archive a conversation, archive a workspace, or permanently delete a conversation. The menu remains accessible on recent and pinned rows in compact layouts. Archiving and deletion ask for confirmation; workspace actions apply to the workspace and its conversations.
 
